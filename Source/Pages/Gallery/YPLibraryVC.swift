@@ -231,14 +231,17 @@ internal final class YPLibraryVC: UIViewController, YPPermissionCheckable {
         // calls to fetchAssets can take a while for large libraries and we don't want to block the main thread
         DispatchQueue.global().async {
             let options = self.buildPHFetchOptions()
-
+            let fetchResult: PHFetchResult<PHAsset>
             if let collection = self.mediaManager.collection {
-                self.mediaManager.fetchResult = PHAsset.fetchAssets(in: collection, options: options)
+                fetchResult = PHAsset.fetchAssets(in: collection, options: options)
             } else {
-                self.mediaManager.fetchResult = PHAsset.fetchAssets(with: options)
+                fetchResult = PHAsset.fetchAssets(with: options)
             }
-            
+
+            // Replace it on the main queue together with the reload, so the collection view
+            // and library changes never see a fetch result the other has not seen yet.
             DispatchQueue.main.async {
+                self.mediaManager.fetchResult = fetchResult
                 self.refreshMediaRequestAfterFetch()
                 completion()
             }

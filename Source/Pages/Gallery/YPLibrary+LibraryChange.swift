@@ -74,7 +74,10 @@ extension YPLibraryChange {
 extension UICollectionView {
     /// Call after the data source already returns the items after the change.
     func applyLibraryChange(_ change: YPLibraryChange) {
-        if !change.hasIncrementalChanges || change.hasMoves {
+        // Batch updates throw when the change starts from another count than the one shown,
+        // e.g. when the fetch result was replaced without reloading the collection view.
+        if !change.hasIncrementalChanges || change.hasMoves
+            || numberOfItems(inSection: 0) != change.countBefore {
             reloadData()
         } else {
             performBatchUpdates({
