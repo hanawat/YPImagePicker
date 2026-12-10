@@ -13,7 +13,7 @@ extension YPLibraryVC: PHPhotoLibraryChangeObserver {
     func registerForLibraryChanges() {
         PHPhotoLibrary.shared().register(self)
     }
-    
+
     public func photoLibraryDidChange(_ changeInstance: PHChange) {
         guard let fetchResult = self.mediaManager.fetchResult,
               let collectionChanges = changeInstance.changeDetails(for: fetchResult) else {
@@ -22,32 +22,8 @@ extension YPLibraryVC: PHPhotoLibraryChangeObserver {
         }
 
         DispatchQueue.main.async {
-            let collectionView = self.v.collectionView
             self.mediaManager.fetchResult = collectionChanges.fetchResultAfterChanges
-            if !collectionChanges.hasIncrementalChanges || collectionChanges.hasMoves {
-                collectionView.reloadData()
-            } else {
-                collectionView.performBatchUpdates({
-                    if let removedIndexes = collectionChanges.removedIndexes,
-                       removedIndexes.count != 0 {
-                        collectionView.deleteItems(at: removedIndexes.aapl_indexPathsFromIndexesWithSection(0))
-                    }
-
-                    if let insertedIndexes = collectionChanges.insertedIndexes, insertedIndexes.count != 0 {
-                        collectionView.insertItems(at: insertedIndexes.aapl_indexPathsFromIndexesWithSection(0))
-                    }
-                }, completion: { finished in
-                    guard finished,
-                          let changedIndexes = collectionChanges.changedIndexes,
-                          changedIndexes.count != 0 else {
-                        ypLog("Some problems there.")
-                        return
-                    }
-
-                    collectionView.reloadItems(at: changedIndexes.aapl_indexPathsFromIndexesWithSection(0))
-                })
-            }
-
+            self.v.collectionView.applyLibraryChange(YPLibraryChange(collectionChanges))
             self.updateAssetSelection()
             self.mediaManager.resetCachedAssets()
         }
@@ -70,6 +46,56 @@ extension YPLibraryVC: PHPhotoLibraryChangeObserver {
             self.v.assetZoomableView.clearAsset()
             self.selectedItems.removeAll()
             self.delegate?.libraryViewFinishedLoading()
+        }
+    }
+}
+
+/// The parts of a `PHFetchResultChangeDetails` the collection view update needs.
+struct YPLibraryChange {
+    var countBefore: Int
+    var hasIncrementalChanges: Bool
+    var hasMoves: Bool
+    var removedIndexes: IndexSet?
+    var insertedIndexes: IndexSet?
+    var changedIndexes: IndexSet?
+}
+
+extension YPLibraryChange {
+    init(_ details: PHFetchResultChangeDetails<PHAsset>) {
+        self.init(countBefore: details.fetchResultBeforeChanges.count,
+                  hasIncrementalChanges: details.hasIncrementalChanges,
+                  hasMoves: details.hasMoves,
+                  removedIndexes: details.removedIndexes,
+                  insertedIndexes: details.insertedIndexes,
+                  changedIndexes: details.changedIndexes)
+    }
+}
+
+extension UICollectionView {
+    /// Call after the data source already returns the items after the change.
+    func applyLibraryChange(_ change: YPLibraryChange) {
+        if !change.hasIncrementalChanges || change.hasMoves {
+            reloadData()
+        } else {
+            performBatchUpdates({
+                if let removedIndexes = change.removedIndexes,
+                   removedIndexes.count != 0 {
+                    self.deleteItems(at: removedIndexes.aapl_indexPathsFromIndexesWithSection(0))
+                }
+
+                if let insertedIndexes = change.insertedIndexes, insertedIndexes.count != 0 {
+                    self.insertItems(at: insertedIndexes.aapl_indexPathsFromIndexesWithSection(0))
+                }
+            }, completion: { finished in
+                guard finished,
+                      let changedIndexes = change.changedIndexes,
+                      changedIndexes.count != 0 else {
+                    ypLog("Some problems there.")
+                    return
+                }
+
+                self.reloadItems(at: changedIndexes.aapl_indexPathsFromIndexesWithSection(0))
+            })
         }
     }
 }

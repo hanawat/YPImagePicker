@@ -29,6 +29,11 @@ let package = Package(
             path: "Source",
             exclude: ["Info.plist", "YPImagePickerHeader.h"],
             resources: [.copy("PrivacyInfo.xcprivacy")]
+        ),
+        .testTarget(
+            name: "YPImagePickerTests",
+            dependencies: ["YPImagePicker"],
+            path: "Tests/YPImagePickerTests"
         )
     ]
 )
